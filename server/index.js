@@ -1,0 +1,18 @@
+import express from 'express';
+import mongoose from 'mongoose';
+import cors from 'cors';
+import dotenv from 'dotenv';
+dotenv.config();
+const app=express();
+app.use(cors({origin:process.env.CLIENT_URL||'*'}));app.use(express.json());
+const taskSchema=new mongoose.Schema({title:{type:String,required:true,trim:true},project:{type:String,default:'Personal'},priority:{type:String,enum:['Low','Medium','High'],default:'Medium'},due:{type:String,default:'Today'},done:{type:Boolean,default:false},color:{type:String,default:'violet'}},{timestamps:true});
+const Task=mongoose.model('Task',taskSchema);
+app.get('/api/health',(req,res)=>res.json({status:'ok',database:mongoose.connection.readyState===1?'connected':'disconnected'}));
+app.get('/api/tasks',async(req,res)=>{try{res.json(await Task.find().sort({createdAt:-1}))}catch(e){res.status(500).json({message:'Could not fetch tasks'})}});
+app.post('/api/tasks',async(req,res)=>{try{const task=await Task.create(req.body);res.status(201).json(task)}catch(e){res.status(400).json({message:e.message})}});
+app.patch('/api/tasks/:id',async(req,res)=>{try{const task=await Task.findByIdAndUpdate(req.params.id,req.body,{new:true,runValidators:true});if(!task)return res.status(404).json({message:'Task not found'});res.json(task)}catch(e){res.status(400).json({message:e.message})}});
+app.delete('/api/tasks/:id',async(req,res)=>{try{const task=await Task.findByIdAndDelete(req.params.id);if(!task)return res.status(404).json({message:'Task not found'});res.json({message:'Task deleted'})}catch(e){res.status(400).json({message:e.message})}});
+const port=process.env.PORT||5000;
+if(!process.env.MONGODB_URI)console.warn('MONGODB_URI is missing. API starts, but database routes will fail until configured.');
+mongoose.connect(process.env.MONGODB_URI||'mongodb://127.0.0.1:27017/orbit_tasks').then(()=>console.log('MongoDB connected')).catch(err=>console.error('MongoDB connection error:',err.message));
+app.listen(port,()=>console.log(`API listening on ${port}`));
